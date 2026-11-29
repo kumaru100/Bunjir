@@ -15,18 +15,18 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-Jika editor memakai Python 3.13 pada Windows, gunakan `python3.13` untuk kedua perintah. Pilih dulu **Analisis data Bandung** atau **Bikin simulasi manual**. Analisis data memakai tahun 2024–2026 dari Excel; simulasi manual menerima tahun, bulan, dan daerah yang ingin dimasukkan.
+Jika editor memakai Python 3.13 pada Windows, gunakan `python3.13` untuk kedua perintah. Pilih **Analisis jam rawan pada wilayah Bandung Timur** atau **Simulasi manual wilayah custom**. Analisis memakai tahun 2024–2026 dari Excel; simulasi manual menerima tahun, bulan, dan daerah yang ingin dimasukkan.
 
-Untuk analisis Bandung, pilih **1 → 2024 → 9 → Enter** untuk melihat hasil Jam Rawan. Panyileukan menghasilkan 6 jam potensi kelebihan kapasitas dan grafiknya tersimpan di `grafik/debit_2024-09_menu2.png`.
+Untuk analisis jam rawan pada wilayah Bandung Timur, pilih **1 → 2024 → 9 → Enter**. Panyileukan menghasilkan 6 jam potensi kelebihan kapasitas dan grafiknya tersimpan di `grafik/debit_2024-09_menu2.png`.
 
 | Mode | Masukan | Hasil |
 |---|---|---|
-| 1. Analisis data Bandung | Pilih tahun dan bulan. Program langsung menjalankan Jam Rawan. Tekan Enter di prompt path untuk memakai Excel yang disertakan. | Hasil analisis enam kecamatan Bandung Timur. |
-| 2. Bikin simulasi manual | Pilih tahun, bulan, dan jumlah daerah. Program meminta nama, luas tangkapan, hujan, serta parameter saluran untuk setiap daerah. | Hasil per daerah dan grafik perbandingan yang sama seperti analisis Excel. |
+| 1. Analisis jam rawan pada wilayah Bandung Timur | Pilih tahun dan bulan. Tekan Enter di prompt path untuk memakai Excel yang disertakan. | Hasil analisis enam kecamatan Bandung Timur. |
+| 2. Simulasi manual wilayah custom | Pilih tahun, bulan, dan jumlah daerah. Program meminta nama, luas tangkapan, hujan, serta parameter saluran untuk setiap daerah. | Hasil per daerah dan grafik perbandingan. |
 
-Analisis data Bandung memerlukan sheet `NASA per Jam` dan menggabungkan jam berturut-turut saat limpasan melampaui kapasitas. Keluaran terminal berbentuk tabel dan tiap mode menyimpan grafik PNG debit limpasan puncak serta kapasitas saluran ke folder `grafik/`. Simulasi manual tetap memakai intensitas hujan bulanan dan memuat semua daerah yang dimasukkan.
+Analisis jam rawan pada wilayah Bandung Timur memerlukan sheet `NASA per Jam` dan menggabungkan jam berturut-turut saat limpasan melampaui kapasitas. Keluaran terminal berbentuk tabel dan tiap mode menyimpan grafik PNG debit limpasan puncak serta kapasitas saluran ke folder `grafik/`. Simulasi manual tetap memakai intensitas hujan bulanan dan memuat semua daerah yang dimasukkan.
 
-Untuk setiap daerah dalam simulasi manual, masukkan luas tangkapan (ha), intensitas hujan untuk bulan terpilih (mm/jam), koefisien limpasan C, lebar dan kedalaman saluran (m), kemiringan (%), serta Manning n. Nilai tersebut dipakai langsung untuk simulasi dan diberi label `ASUMSI`.
+Untuk setiap daerah dalam simulasi manual, masukkan luas tangkapan (ha), intensitas hujan untuk bulan terpilih (mm/jam), koefisien limpasan C, lebar dan kedalaman saluran (m), kemiringan (%), serta Manning n. Saat meminta nilai n, program menampilkan contoh untuk beton, pasangan semen, besi, dan tanah. Nilai tersebut dipakai langsung untuk simulasi dan diberi label `ASUMSI`.
 
 ## Struktur Excel
 
@@ -35,7 +35,7 @@ Satu baris di sheet `Data` mewakili satu tahun, bulan, dan lokasi saluran. Untuk
 | Kolom | Isi |
 |---|---|
 | `Tahun`, `Bulan`, `Kecamatan`, `Luas Tangkapan (ha)` | Tahun, nama bulan, kecamatan, dan luas yang mengalir ke ruas dalam hektare. Luas harus positif. Workbook lama tanpa `Tahun` dibaca sebagai 2026. |
-| `Hujan (mm/jam)` | Angka nonnegatif untuk menu 1. Jika diisi rumus, simpan hasil kalkulasinya di Excel sebelum impor. Menu 2 membaca hujan dari sheet jam-jaman. |
+| `Hujan (mm/jam)` | Kolom ringkasan bulanan opsional; analisis jam rawan membaca hujan dari sheet `NASA per Jam`. Jika diisi rumus, simpan hasil kalkulasinya di Excel sebelum impor. |
 | `Koefisien Limpasan C` | Koefisien langsung dari 0 sampai 1. |
 | `Lebar (m)`, `Kedalaman Efektif (m)` | Ukuran positif penampang terbuka persegi panjang hingga batas yang dimodelkan. |
 | `Kemiringan (%)`, `Manning n` | Nilai positif. Isi 0,50 sebagai angka untuk kemiringan 0,50%, sehingga S = 0,005 m/m. |
@@ -52,7 +52,7 @@ Workbook 2026 masih bisa dipakai karena sudah memuat C dan dimensi saluran. Jika
 2. Hitung debit limpasan dengan **Metode Rasional**. `Qh = C × i × A / 360` dalam m³/detik, dengan hujan `i` dalam mm/jam dan luas tangkapan `A` dalam ha. Untuk keluaran L/detik, program memakai `C × i × A × (10.000 / 3.600)`.
 3. Hitung kapasitas saluran dengan **Manning** dan asumsi aliran seragam. Untuk lebar `b` dan kedalaman efektif `h` dalam meter, `As = b × h`, `R = As / (b + 2h)`, dan `Qd = As × R^(2/3) × sqrt(S) / n` dalam m³/detik. Program mengalikan Qd dengan 1.000 untuk mendapatkan L/detik.
 4. Bandingkan debit. `Pemakaian = 100 × Qh / Qd` dan `Kelebihan debit = max(0, Qh − Qd)`. Status **AMAN** di bawah 80%, **WASPADA** pada 80–100%, dan **KAPASITAS TERLAMPAUI** di atas 100%. Ambang 80% adalah pilihan simulasi.
-5. Untuk menu 2, lakukan perhitungan tiap jam. Jika jam yang melampaui kapasitas dimulai tepat saat periode sebelumnya berakhir, perpanjang periode dan simpan puncak kelebihan debit. Data hilang, hujan nol, atau debit di bawah atau tepat pada kapasitas memutus periode. Waktu selesai adalah batas akhir jam terakhir.
+5. Untuk analisis jam rawan, lakukan perhitungan tiap jam. Jika jam yang melampaui kapasitas dimulai tepat saat periode sebelumnya berakhir, perpanjang periode dan simpan puncak kelebihan debit. Data hilang, hujan nol, atau debit di bawah atau tepat pada kapasitas memutus periode. Waktu selesai adalah batas akhir jam terakhir.
 
 Alur itu menunjukkan dekomposisi (baca, validasi, hitung, kelompokkan), abstraksi (satu penampang per baris), pengenalan pola (jam berurutan), dan algoritma (perulangan serta percabangan). Kode memakai list untuk deret waktu dan dictionary untuk parameter lokasi.
 

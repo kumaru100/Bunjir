@@ -261,7 +261,7 @@ def impor_excel(tahun, bulan):
 # Menjalankan pilihan tahun, bulan, dan menu analisis.
 def main():
     print("=== MONITORING RISIKO BANJIR BANDUNG TIMUR ===")
-    print("1. Analisis data Bandung\n2. Bikin simulasi manual")
+    print("1. Analisis jam rawan pada wilayah Bandung Timur\n2. Simulasi manual wilayah custom")
     mode = minta_angka("Pilih mode (1–2): ", int, lambda nilai: 1 <= nilai <= 2)
     if mode == 1:
         tahun = minta_angka("Pilih tahun (2024/2025/2026): ", int,
@@ -281,7 +281,7 @@ def main():
         for nomor in range(1, jumlah_daerah + 1):
             print(f"\nDaerah {nomor} dari {jumlah_daerah}")
             nama = input("Nama daerah: ").strip() or f"Daerah {nomor}"
-            data.append({
+            daerah = {
                 "Kecamatan": nama,
                 Lokasi: "Input manual",
                 Jenis: "ASUMSI",
@@ -297,10 +297,20 @@ def main():
                                    lambda nilai: isfinite(nilai) and nilai > 0),
                 Kemiringan: minta_angka("Kemiringan saluran (%): ", float,
                                         lambda nilai: isfinite(nilai) and nilai > 0),
-                Manning: minta_angka("Manning n: ", float,
-                                    lambda nilai: isfinite(nilai) and nilai > 0),
                 "Keterangan": "Parameter simulasi diisi manual oleh pengguna.",
-            })
+            }
+            print("Contoh Manning n tipikal untuk beberapa kondisi saluran:")
+            tabel(["Permukaan saluran", "n"], [
+                ["Beton halus", "0.013"],
+                ["Pasangan semen diplester", "0.020"],
+                ["Baja/besi halus", "0.012"],
+                ["Besi bergelombang", "0.025"],
+                ["Tanah lurus, baru dibersihkan", "0.018"],
+                ["Tanah lurus, setelah terlapukkan", "0.022"],
+            ])
+            daerah[Manning] = minta_angka("Manning n: ", float,
+                                          lambda nilai: isfinite(nilai) and nilai > 0)
+            data.append(daerah)
         nama_grafik = "simulasi"
     print(f"\nBulan: {BULAN[bulan - 1]} {tahun}")
     grafik = tampilkan(data, seri, tahun, bulan)
