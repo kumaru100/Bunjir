@@ -1,7 +1,7 @@
 # Sistem Monitoring Risiko Banjir Bandung Timur | Kelompok 7
 from calendar import monthrange
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import timedelta
 from math import isclose, isfinite, sqrt
 from pathlib import Path
 
@@ -16,12 +16,19 @@ Lebar, Dalam = "Lebar (m)", "Kedalaman Efektif (m)"
 Kemiringan, Manning = "Kemiringan (%)", "Manning n"
 Lokasi, Jenis = "Lokasi/Ruas", "Jenis Data"
 KAPASITAS_TERLAMPAUI = "KAPASITAS TERLAMPAUI"
+NASA_KOSONG = -999
+ISIAN_MANUAL = (
+    (Luas, "Luas tangkapan (ha)", lambda nilai: nilai > 0),
+    (C, "Koefisien limpasan C (0–1)", lambda nilai: 0 <= nilai <= 1),
+    (Lebar, "Lebar saluran (m)", lambda nilai: nilai > 0),
+    (Dalam, "Kedalaman saluran (m)", lambda nilai: nilai > 0),
+    (Kemiringan, "Kemiringan saluran (%)", lambda nilai: nilai > 0),
+    (Manning, "Manning n", lambda nilai: nilai > 0),
+)
 
 
-# Menghitung kecepatan, debit limpasan, dan kapasitas saluran.
-def hitung_debit(saluran, hujan):
-    # Metode Rasional dan Manning untuk penampang terbuka. Lihat REFERENSI.md.
-    limpasan = saluran[C] * hujan * saluran[Luas] * (10000 / 3600)
+# Menghitung kecepatan dan kapasitas saluran dengan persamaan Manning.
+def kapasitas_saluran(saluran):
     lebar, kedalaman = saluran[Lebar], saluran[Dalam]
     penampang = lebar * kedalaman
     radius = penampang / (lebar + 2 * kedalaman)
@@ -29,7 +36,12 @@ def hitung_debit(saluran, hujan):
     kapasitas = penampang * kecepatan * 1000
     if kapasitas <= 0:
         raise ValueError("Kapasitas saluran harus lebih dari nol.")
-    return kecepatan, limpasan, kapasitas
+    return kecepatan, kapasitas
+
+
+# Menghitung debit limpasan dengan Metode Rasional.
+def debit_limpasan(saluran, hujan):
+    return saluran[C] * hujan * saluran[Luas] * (10000 / 3600)
 
 
 # Menentukan status dari persentase kapasitas yang terpakai.
@@ -38,96 +50,39 @@ def status_debit(limpasan, kapasitas):
     # Abaikan selisih karena pembulatan floating point di kedua ambang.
     if pemakaian > 1 and not isclose(pemakaian, 1, rel_tol=1e-12):
         return KAPASITAS_TERLAMPAUI
-    if pemakaian >= 0.8 or isclose(pemakaian, 0.8, rel_tol=1e-12):
-        return "WASPADA"
-    return "AMAN"
+    return "WASPADA" if pemakaian >= 0.8 or isclose(pemakaian, 0.8, rel_tol=1e-12) else "AMAN"
 
 
-# Membaca angka dari Excel dan menunjukkan letak sel jika nilainya salah.
-def angka(nilai, label):
-    try:
-        hasil = float(nilai)
-        if not isinstance(nilai, bool) and isfinite(hasil):
-            return hasil
-    except (TypeError, ValueError):
-        pass
-    raise ValueError(f"{label} harus berisi angka hingga.")
-
-
-# Membaca header dan memasangkan setiap sel dengan nama kolomnya.
-def baris_excel(sheet, wajib):
+# Memasangkan setiap baris Excel dengan nama kolomnya.
+def baris_excel(sheet):
     baris = sheet.iter_rows(values_only=True)
-    header = [str(sel).strip() if sel is not None else "" for sel in next(baris, ())]
-    salah = [nama for nama in wajib if header.count(nama) != 1]
-    if salah:
-        raise ValueError(f"Di '{sheet.title}', header ini harus ada tepat sekali: {', '.join(salah)}.")
-    return enumerate((dict(zip(header, nilai)) for nilai in baris), 2)
+    header = next(baris)
+    return (dict(zip(header, nilai)) for nilai in baris)
 
 
 # Mengambil parameter saluran untuk tahun dan bulan yang dipilih.
 def baca_kecamatan(sheet, tahun, bulan):
-    positif = (Luas, Lebar, Dalam, Kemiringan, Manning)
-    kolom_angka = (*positif, C)
-    baris = baris_excel(sheet, ("Bulan", "Kecamatan", Jenis, *kolom_angka))
-    data = {}
-    for nomor, saluran in baris:
-        if str(saluran["Bulan"]).strip().casefold() != bulan.casefold():
-            continue
-        if angka(saluran.get("Tahun", 2026), f"Tahun pada baris {nomor}") != tahun:
-            continue
-        nama = str(saluran["Kecamatan"] or "").strip()
-        if not nama:
-            raise ValueError(f"Nama kecamatan kosong pada baris {nomor}.")
-        ruas = str(saluran.get(Lokasi) or "").strip()
-        saluran["Kecamatan"], saluran[Lokasi] = nama, ruas
-        jenis = str(saluran[Jenis]).strip().upper()
-        if jenis not in {"AKTUAL", "REFERENSI", "ESTIMASI", "ASUMSI"}:
-            raise ValueError(f"Jenis Data tidak valid pada baris {nomor}.")
-        if jenis == "AKTUAL" and (not ruas or not str(saluran.get("Sumber Data") or "").strip()):
-            raise ValueError(f"Data AKTUAL perlu lokasi dan sumber pada baris {nomor}.")
-        saluran[Jenis] = jenis
-        for kolom in kolom_angka:
-            saluran[kolom] = angka(saluran[kolom], f"'{kolom}' pada baris {nomor}")
-        if min(saluran[kolom] for kolom in positif) <= 0 or not 0 <= saluran[C] <= 1:
-            raise ValueError(f"Baris {nomor}: luas, dimensi, kemiringan, dan n harus positif. C harus 0–1.")
-        kunci = (nama.casefold(), ruas.casefold())
-        if kunci in data:
-            raise ValueError(f"Kecamatan/ruas duplikat pada baris {nomor}.")
-        data[kunci] = saluran
-    if not data:
-        raise ValueError(f"Tidak ada data untuk {bulan} {tahun} di sheet '{sheet.title}'.")
-    return data.values()
+    return [saluran for saluran in baris_excel(sheet)
+            if saluran["Bulan"] == bulan and saluran["Tahun"] == tahun]
 
 
 # Mengambil dan mengurutkan data hujan per jam untuk bulan terpilih.
 def baca_hujan(sheet, tahun, bulan):
     waktu_wib, curah_hujan = "Waktu WIB", "PRECTOTCORR (mm/jam)"
-    data = {}
-    for nomor, row in baris_excel(sheet, (waktu_wib, curah_hujan)):
+    seri = []
+    for row in baris_excel(sheet):
         waktu, hujan = row[waktu_wib], row[curah_hujan]
-        if waktu is None and hujan is None:
-            continue
-        if not isinstance(waktu, datetime):
-            raise ValueError(f"Waktu WIB pada baris {nomor} harus berupa tanggal dan jam Excel.")
-        if (waktu.year, waktu.month) != (tahun, bulan):
-            continue
-        if waktu != waktu.replace(minute=0, second=0, microsecond=0) or waktu in data:
-            raise ValueError(f"Waktu WIB pada baris {nomor} harus tepat pada awal jam dan unik.")
-        hujan = None if hujan is None else angka(hujan, f"Hujan pada baris {nomor}")
-        if hujan is not None and hujan != -999 and hujan < 0:
-            raise ValueError(f"Curah hujan negatif pada baris {nomor}.")
-        data[waktu] = hujan
-    seri = sorted((waktu, hujan) for waktu, hujan in data.items() if hujan not in (None, -999))
-    if not seri:
-        raise ValueError(f"Tidak ada data hujan per jam untuk {BULAN[bulan - 1]} {tahun}.")
-    return seri
+        if waktu and (waktu.year, waktu.month) == (tahun, bulan) and hujan not in (None, NASA_KOSONG):
+            seri.append((waktu, hujan))
+    return sorted(seri)
 
 
 # Menggabungkan jam berturut-turut saat limpasan melebihi kapasitas.
 def cari_jam_rawan(saluran, seri):
     periode = []
+    _, kapasitas = kapasitas_saluran(saluran)
     for waktu, hujan in seri:
-        _, limpasan, kapasitas = hitung_debit(saluran, hujan)
+        limpasan = debit_limpasan(saluran, hujan)
         if status_debit(limpasan, kapasitas) != KAPASITAS_TERLAMPAUI:
             continue
         lebih = limpasan - kapasitas
@@ -146,9 +101,9 @@ def minta_angka(pesan, konversi, valid):
     while True:
         try:
             nilai = konversi(input(pesan).replace(",", "."))
-            if valid(nilai):
+            if isfinite(nilai) and valid(nilai):
                 return nilai
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
         print("Masukkan angka dalam rentang yang diminta.")
 
@@ -173,13 +128,14 @@ def tampilkan(data, seri, tahun, bulan):
             print("Jam dengan data hilang memutus periode.")
         print("Waktu selesai adalah batas akhir jam terakhir.")
         puncak_hujan = max(hujan for _, hujan in seri)
-    ringkasan, parameter, detail, grafik = [], [], [], []
+    ringkasan, parameter, detail, grafik, catatan_data = [], [], [], [], []
     nama_daerah = [saluran["Kecamatan"] for saluran in data]
     for nomor, saluran in enumerate(data, 1):
         nama = saluran["Kecamatan"]
         label = f"{nomor}. {nama}" if nama_daerah.count(nama) > 1 else nama
         hujan = saluran[Hujan] if seri is None else puncak_hujan
-        v, q, kapasitas = hitung_debit(saluran, hujan)
+        v, kapasitas = kapasitas_saluran(saluran)
+        q = debit_limpasan(saluran, hujan)
         grafik.append((label, q, kapasitas))
         row = [str(nomor), nama, saluran[Jenis], f"{hujan:.2f}", f"{q:.2f}",
                f"{kapasitas:.2f}", f"{max(0, q - kapasitas):.2f}", f"{q / kapasitas:.1%}",
@@ -193,6 +149,11 @@ def tampilkan(data, seri, tahun, bulan):
                 detail.append([str(nomor), nama, f"{mulai:%d/%m %H:%M}", f"{selesai:%d/%m %H:%M}",
                                str((selesai - mulai) // SATU_JAM), f"{puncak:.2f}"])
         ringkasan.append(row)
+        catatan = saluran.get("Keterangan") or ""
+        if saluran[Jenis] != "AKTUAL" and "belum terverifikasi" not in catatan:
+            catatan = f"Kondisi drainase aktual belum terverifikasi. {catatan}".strip()
+        if catatan:
+            catatan_data.append((nomor, catatan))
     print("\nDebit dalam L/dtk. Ringkasan memakai intensitas puncak untuk menu Jam Rawan.")
     header = ["No", "Kecamatan", "Data", "mm/jam", "Limpasan", "Kapasitas", "Lebih", "Pakai", "Status"]
     tabel(header + (["Jam rawan"] if seri is not None else []), ringkasan)
@@ -203,12 +164,8 @@ def tampilkan(data, seri, tahun, bulan):
         print("\nTidak ada jam rawan pada data yang tersedia.")
     print("\nRuas dan cakupan data")
     tabel(["No", "Ruas", "A (ha)", "C", "b × h (m)", "V (m/dtk)"], parameter)
-    for nomor, saluran in enumerate(data, 1):
-        catatan = saluran.get("Keterangan") or ""
-        if saluran[Jenis] != "AKTUAL" and "belum terverifikasi" not in catatan:
-            catatan = f"Kondisi drainase aktual belum terverifikasi. {catatan}".strip()
-        if catatan:
-            print(f"{nomor}. {catatan}")
+    for nomor, catatan in catatan_data:
+        print(f"{nomor}. {catatan}")
     print("Hasil simulasi. Ambang WASPADA: 80–100%.")
     return grafik
 
@@ -245,15 +202,9 @@ def simpan_grafik(data, tahun, bulan, nama_menu):
 def impor_excel(tahun, bulan):
     from openpyxl import load_workbook
 
-    bawaan = Path(__file__).with_name("Data_Bandung_Timur_NASA_2024_2026.xlsx")
-    path = Path(input(f"Path Excel (Enter untuk {bawaan.name}): ").strip().strip('"') or bawaan)
-    if path.suffix.lower() != ".xlsx":
-        raise ValueError("Gunakan file Excel .xlsx.")
+    path = Path(__file__).with_name("Data_Bandung_Timur_NASA_2024_2026.xlsx")
     with closing(load_workbook(path, read_only=True, data_only=True)) as wb:
-        sheet = wb["Data"] if "Data" in wb.sheetnames else wb.active
-        data = list(baca_kecamatan(sheet, tahun, BULAN[bulan - 1]))
-        if "NASA per Jam" not in wb.sheetnames:
-            raise ValueError("Jam Rawan memerlukan sheet 'NASA per Jam'.")
+        data = baca_kecamatan(wb["Data"], tahun, BULAN[bulan - 1])
         seri = baca_hujan(wb["NASA per Jam"], tahun, bulan)
     return data, seri
 
@@ -264,7 +215,7 @@ def main():
     print("1. Analisis jam rawan pada wilayah Bandung Timur\n2. Simulasi manual wilayah custom")
     mode = minta_angka("Pilih mode (1–2): ", int, lambda nilai: 1 <= nilai <= 2)
     if mode == 1:
-        tahun = minta_angka("Pilih tahun (2024/2025/2026): ", int,
+        tahun = minta_angka(f"Pilih tahun ({'/'.join(map(str, JUMLAH_BULAN))}): ", int,
                             lambda nilai: nilai in JUMLAH_BULAN)
         jumlah_bulan = JUMLAH_BULAN[tahun]
         for i, nama in enumerate(BULAN[:jumlah_bulan], 1):
@@ -272,46 +223,31 @@ def main():
         bulan = minta_angka(f"Pilih bulan (1–{jumlah_bulan}): ", int,
                             lambda nilai: 1 <= nilai <= jumlah_bulan)
         data, seri = impor_excel(tahun, bulan)
-        nama_grafik = "menu2"
     else:
         tahun = minta_angka("Tahun simulasi: ", int, lambda nilai: nilai > 0)
         bulan = minta_angka("Bulan simulasi (1–12): ", int, lambda nilai: 1 <= nilai <= 12)
         jumlah_daerah = minta_angka("Jumlah daerah: ", int, lambda nilai: nilai > 0)
         data, seri = [], None
+        print("Contoh Manning n tipikal untuk beberapa kondisi saluran:")
+        tabel(["Permukaan saluran", "n"], [
+            ["Beton halus", "0.013"],
+            ["Pasangan semen diplester", "0.020"],
+            ["Baja/besi halus", "0.012"],
+            ["Besi bergelombang", "0.025"],
+            ["Tanah lurus, baru dibersihkan", "0.018"],
+            ["Tanah lurus, setelah terlapukkan", "0.022"],
+        ])
         for nomor in range(1, jumlah_daerah + 1):
             print(f"\nDaerah {nomor} dari {jumlah_daerah}")
             nama = input("Nama daerah: ").strip() or f"Daerah {nomor}"
-            daerah = {
-                "Kecamatan": nama,
-                Lokasi: "Input manual",
-                Jenis: "ASUMSI",
-                Luas: minta_angka("Luas tangkapan (ha): ", float,
-                                  lambda nilai: isfinite(nilai) and nilai > 0),
-                Hujan: minta_angka(f"Intensitas hujan {BULAN[bulan - 1]} (mm/jam): ", float,
-                                   lambda nilai: isfinite(nilai) and nilai >= 0),
-                C: minta_angka("Koefisien limpasan C (0–1): ", float,
-                              lambda nilai: isfinite(nilai) and 0 <= nilai <= 1),
-                Lebar: minta_angka("Lebar saluran (m): ", float,
-                                   lambda nilai: isfinite(nilai) and nilai > 0),
-                Dalam: minta_angka("Kedalaman saluran (m): ", float,
-                                   lambda nilai: isfinite(nilai) and nilai > 0),
-                Kemiringan: minta_angka("Kemiringan saluran (%): ", float,
-                                        lambda nilai: isfinite(nilai) and nilai > 0),
-                "Keterangan": "Parameter simulasi diisi manual oleh pengguna.",
-            }
-            print("Contoh Manning n tipikal untuk beberapa kondisi saluran:")
-            tabel(["Permukaan saluran", "n"], [
-                ["Beton halus", "0.013"],
-                ["Pasangan semen diplester", "0.020"],
-                ["Baja/besi halus", "0.012"],
-                ["Besi bergelombang", "0.025"],
-                ["Tanah lurus, baru dibersihkan", "0.018"],
-                ["Tanah lurus, setelah terlapukkan", "0.022"],
-            ])
-            daerah[Manning] = minta_angka("Manning n: ", float,
-                                          lambda nilai: isfinite(nilai) and nilai > 0)
+            daerah = {"Kecamatan": nama, Lokasi: "Input manual", Jenis: "ASUMSI",
+                      "Keterangan": "Parameter simulasi diisi manual oleh pengguna."}
+            daerah[Hujan] = minta_angka(f"Intensitas hujan {BULAN[bulan - 1]} (mm/jam): ", float,
+                                        lambda nilai: nilai >= 0)
+            for kunci, pesan, valid in ISIAN_MANUAL:
+                daerah[kunci] = minta_angka(f"{pesan}: ", float, valid)
             data.append(daerah)
-        nama_grafik = "simulasi"
+    nama_grafik = "jam_rawan" if mode == 1 else "simulasi"
     print(f"\nBulan: {BULAN[bulan - 1]} {tahun}")
     grafik = tampilkan(data, seri, tahun, bulan)
     simpan_grafik(grafik, tahun, bulan, nama_grafik)

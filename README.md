@@ -17,11 +17,11 @@ python main.py
 
 Jika editor memakai Python 3.13 pada Windows, gunakan `python3.13` untuk kedua perintah. Pilih **Analisis jam rawan pada wilayah Bandung Timur** atau **Simulasi manual wilayah custom**. Analisis memakai tahun 2024–2026 dari Excel; simulasi manual menerima tahun, bulan, dan daerah yang ingin dimasukkan.
 
-Untuk analisis jam rawan pada wilayah Bandung Timur, pilih **1 → 2024 → 9 → Enter**. Panyileukan menghasilkan 6 jam potensi kelebihan kapasitas dan grafiknya tersimpan di `grafik/debit_2024-09_menu2.png`.
+Untuk analisis jam rawan pada wilayah Bandung Timur, pilih **1 → 2024 → 9 → Enter**. Panyileukan menghasilkan 6 jam potensi kelebihan kapasitas dan grafiknya tersimpan di `grafik/debit_2024-09_jam_rawan.png`.
 
 | Mode | Masukan | Hasil |
 |---|---|---|
-| 1. Analisis jam rawan pada wilayah Bandung Timur | Pilih tahun dan bulan. Tekan Enter di prompt path untuk memakai Excel yang disertakan. | Hasil analisis enam kecamatan Bandung Timur. |
+| 1. Analisis jam rawan pada wilayah Bandung Timur | Pilih tahun dan bulan. Program langsung memakai workbook yang disertakan. | Hasil analisis enam kecamatan Bandung Timur. |
 | 2. Simulasi manual wilayah custom | Pilih tahun, bulan, dan jumlah daerah. Program meminta nama, luas tangkapan, hujan, serta parameter saluran untuk setiap daerah. | Hasil per daerah dan grafik perbandingan. |
 
 Analisis jam rawan pada wilayah Bandung Timur memerlukan sheet `NASA per Jam` dan menggabungkan jam berturut-turut saat limpasan melampaui kapasitas. Keluaran terminal berbentuk tabel dan tiap mode menyimpan grafik PNG debit limpasan puncak serta kapasitas saluran ke folder `grafik/`. Simulasi manual tetap memakai intensitas hujan bulanan dan memuat semua daerah yang dimasukkan.
@@ -34,8 +34,8 @@ Satu baris di sheet `Data` mewakili satu tahun, bulan, dan lokasi saluran. Untuk
 
 | Kolom | Isi |
 |---|---|
-| `Tahun`, `Bulan`, `Kecamatan`, `Luas Tangkapan (ha)` | Tahun, nama bulan, kecamatan, dan luas yang mengalir ke ruas dalam hektare. Luas harus positif. Workbook lama tanpa `Tahun` dibaca sebagai 2026. |
-| `Hujan (mm/jam)` | Kolom ringkasan bulanan opsional; analisis jam rawan membaca hujan dari sheet `NASA per Jam`. Jika diisi rumus, simpan hasil kalkulasinya di Excel sebelum impor. |
+| `Tahun`, `Bulan`, `Kecamatan`, `Luas Tangkapan (ha)` | Tahun, nama bulan, kecamatan, dan luas yang mengalir ke ruas dalam hektare. |
+| `Hujan (mm/jam)` | Ringkasan hujan bulanan pada workbook. Analisis jam rawan memakai data per jam dari sheet `NASA per Jam`. |
 | `Koefisien Limpasan C` | Koefisien langsung dari 0 sampai 1. |
 | `Lebar (m)`, `Kedalaman Efektif (m)` | Ukuran positif penampang terbuka persegi panjang hingga batas yang dimodelkan. |
 | `Kemiringan (%)`, `Manning n` | Nilai positif. Isi 0,50 sebagai angka untuk kemiringan 0,50%, sehingga S = 0,005 m/m. |
