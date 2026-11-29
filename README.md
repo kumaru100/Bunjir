@@ -17,14 +17,14 @@ python main.py
 
 Jika editor memakai Python 3.13 pada Windows, gunakan `python3.13` untuk kedua perintah. Pilih dulu **Analisis data Bandung** atau **Bikin simulasi manual**. Analisis data memakai tahun 2024–2026 dari Excel; simulasi manual menerima tahun, bulan, dan daerah yang ingin dimasukkan.
 
-Untuk analisis Bandung, pilih **1 → 2024 → 9 → 2 → Enter** untuk melihat hasil Jam Rawan. Panyileukan menghasilkan 6 jam potensi kelebihan kapasitas dan grafiknya tersimpan di `grafik/debit_2024-09_menu2.png`.
+Untuk analisis Bandung, pilih **1 → 2024 → 9 → Enter** untuk melihat hasil Jam Rawan. Panyileukan menghasilkan 6 jam potensi kelebihan kapasitas dan grafiknya tersimpan di `grafik/debit_2024-09_menu2.png`.
 
 | Mode | Masukan | Hasil |
 |---|---|---|
-| 1. Analisis data Bandung | Pilih tahun dan bulan, lalu pilih analisis bulanan atau Jam Rawan. Tekan Enter di prompt path untuk memakai Excel yang disertakan. | Hasil analisis enam kecamatan Bandung Timur. |
+| 1. Analisis data Bandung | Pilih tahun dan bulan. Program langsung menjalankan Jam Rawan. Tekan Enter di prompt path untuk memakai Excel yang disertakan. | Hasil analisis enam kecamatan Bandung Timur. |
 | 2. Bikin simulasi manual | Pilih tahun, bulan, dan jumlah daerah. Program meminta nama, luas tangkapan, hujan, serta parameter saluran untuk setiap daerah. | Hasil per daerah dan grafik perbandingan yang sama seperti analisis Excel. |
 
-Di mode analisis data Bandung, analisis bulanan memakai maksimum satu jam per bulan untuk keenam lokasi. Analisis Jam Rawan memerlukan sheet `NASA per Jam`. Keluaran terminal berbentuk tabel dan tiap mode menyimpan grafik PNG debit limpasan puncak serta kapasitas saluran ke folder `grafik/`. Grafik simulasi manual memuat semua daerah yang dimasukkan.
+Analisis data Bandung memerlukan sheet `NASA per Jam` dan menggabungkan jam berturut-turut saat limpasan melampaui kapasitas. Keluaran terminal berbentuk tabel dan tiap mode menyimpan grafik PNG debit limpasan puncak serta kapasitas saluran ke folder `grafik/`. Simulasi manual tetap memakai intensitas hujan bulanan dan memuat semua daerah yang dimasukkan.
 
 Untuk setiap daerah dalam simulasi manual, masukkan luas tangkapan (ha), intensitas hujan untuk bulan terpilih (mm/jam), koefisien limpasan C, lebar dan kedalaman saluran (m), kemiringan (%), serta Manning n. Nilai tersebut dipakai langsung untuk simulasi dan diberi label `ASUMSI`.
 

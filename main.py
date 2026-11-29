@@ -65,9 +65,9 @@ def baris_excel(sheet, wajib):
 
 
 # Mengambil parameter saluran untuk tahun dan bulan yang dipilih.
-def baca_kecamatan(sheet, tahun, bulan, bulanan):
+def baca_kecamatan(sheet, tahun, bulan):
     positif = (Luas, Lebar, Dalam, Kemiringan, Manning)
-    kolom_angka = (*positif, C, Hujan) if bulanan else (*positif, C)
+    kolom_angka = (*positif, C)
     baris = baris_excel(sheet, ("Bulan", "Kecamatan", Jenis, *kolom_angka))
     data = {}
     for nomor, saluran in baris:
@@ -90,8 +90,6 @@ def baca_kecamatan(sheet, tahun, bulan, bulanan):
             saluran[kolom] = angka(saluran[kolom], f"'{kolom}' pada baris {nomor}")
         if min(saluran[kolom] for kolom in positif) <= 0 or not 0 <= saluran[C] <= 1:
             raise ValueError(f"Baris {nomor}: luas, dimensi, kemiringan, dan n harus positif. C harus 0–1.")
-        if bulanan and saluran[Hujan] < 0:
-            raise ValueError(f"Curah hujan negatif pada baris {nomor}.")
         kunci = (nama.casefold(), ruas.casefold())
         if kunci in data:
             raise ValueError(f"Kecamatan/ruas duplikat pada baris {nomor}.")
@@ -159,10 +157,10 @@ def minta_angka(pesan, konversi, valid):
 def tabel(header, isi):
     baris = [header, *isi]
     lebar = [max(map(len, kolom)) for kolom in zip(*baris)]
-    for i, row in enumerate(baris):
+    print(" | ".join(nilai.ljust(panjang) for nilai, panjang in zip(header, lebar)))
+    print("-+-".join("-" * panjang for panjang in lebar))
+    for row in isi:
         print(" | ".join(nilai.ljust(panjang) for nilai, panjang in zip(row, lebar)))
-        if i == 0:
-            print("-+-".join("-" * panjang for panjang in lebar))
 
 
 # Menampilkan ringkasan, detail jam rawan, dan menyiapkan data grafik.
@@ -216,7 +214,7 @@ def tampilkan(data, seri, tahun, bulan):
 
 
 # Menyimpan grafik perbandingan limpasan dan kapasitas sebagai PNG.
-def simpan_grafik(data, tahun, bulan, pilihan):
+def simpan_grafik(data, tahun, bulan, nama_menu):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -237,15 +235,14 @@ def simpan_grafik(data, tahun, bulan, pilihan):
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncols=2, frameon=False)
     folder = Path.cwd() / "grafik"
     folder.mkdir(exist_ok=True)
-    nama_menu = f"menu{pilihan}" if isinstance(pilihan, int) else pilihan
     file = folder / f"debit_{tahun}-{bulan:02d}_{nama_menu}.png"
     fig.savefig(file, dpi=160)
     plt.close(fig)
     print(f"Grafik: {file}")
 
 
-# Membuka Excel dan membaca parameter saluran serta hujan sesuai menu.
-def impor_excel(pilihan, tahun, bulan):
+# Membuka Excel dan membaca parameter saluran serta hujan per jam.
+def impor_excel(tahun, bulan):
     from openpyxl import load_workbook
 
     bawaan = Path(__file__).with_name("Data_Bandung_Timur_NASA_2024_2026.xlsx")
@@ -254,10 +251,10 @@ def impor_excel(pilihan, tahun, bulan):
         raise ValueError("Gunakan file Excel .xlsx.")
     with closing(load_workbook(path, read_only=True, data_only=True)) as wb:
         sheet = wb["Data"] if "Data" in wb.sheetnames else wb.active
-        data = list(baca_kecamatan(sheet, tahun, BULAN[bulan - 1], bulanan=pilihan == 1))
-        if pilihan == 2 and "NASA per Jam" not in wb.sheetnames:
+        data = list(baca_kecamatan(sheet, tahun, BULAN[bulan - 1]))
+        if "NASA per Jam" not in wb.sheetnames:
             raise ValueError("Jam Rawan memerlukan sheet 'NASA per Jam'.")
-        seri = baca_hujan(wb["NASA per Jam"], tahun, bulan) if pilihan == 2 else None
+        seri = baca_hujan(wb["NASA per Jam"], tahun, bulan)
     return data, seri
 
 
@@ -274,10 +271,8 @@ def main():
             print(f"{i}. {nama}")
         bulan = minta_angka(f"Pilih bulan (1–{jumlah_bulan}): ", int,
                             lambda nilai: 1 <= nilai <= jumlah_bulan)
-        print("1. Analisis Bulanan\n2. Analisis Harian untuk Jam Rawan")
-        pilihan = minta_angka("Pilih analisis (1–2): ", int, lambda nilai: 1 <= nilai <= 2)
-        data, seri = impor_excel(pilihan, tahun, bulan)
-        nama_grafik = pilihan
+        data, seri = impor_excel(tahun, bulan)
+        nama_grafik = "menu2"
     else:
         tahun = minta_angka("Tahun simulasi: ", int, lambda nilai: nilai > 0)
         bulan = minta_angka("Bulan simulasi (1–12): ", int, lambda nilai: 1 <= nilai <= 12)
